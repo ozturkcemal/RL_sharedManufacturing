@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CP vs RL (No EDD) — Bar Chart</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+  <style>
+    :root, [data-theme="light"] {
+      --color-bg: #f7f6f2;
+      --color-surface: #f9f8f5;
+      --color-surface-2: #fbfbf9;
+      --color-border: #d4d1ca;
+      --color-text: #28251d;
+      --color-text-muted: #7a7974;
+      --color-primary: #01696f;
+      --color-primary-highlight: #cedcd8;
+      --color-orange: #da7101;
+      --color-orange-highlight: #e7d7c4;
+      --color-divider: #dcd9d5;
+      --shadow-md: 0 4px 12px oklch(0.2 0.01 80 / 0.08);
+      --radius-lg: 0.75rem;
+      --radius-md: 0.5rem;
+      --font-body: 'Satoshi', 'Inter', sans-serif;
+      --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
+      --text-sm: clamp(0.875rem, 0.8rem + 0.35vw, 1rem);
+      --text-base: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
+      --text-lg: clamp(1.125rem, 1rem + 0.75vw, 1.5rem);
+      --text-xl: clamp(1.5rem, 1.2rem + 1.25vw, 2.25rem);
+      --space-2: 0.5rem;
+      --space-3: 0.75rem;
+      --space-4: 1rem;
+      --space-6: 1.5rem;
+      --space-8: 2rem;
+      --space-12: 3rem;
+      --space-16: 4rem;
+      --transition-interactive: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    [data-theme="dark"] {
+      --color-bg: #171614;
+      --color-surface: #1c1b19;
+      --color-surface-2: #201f1d;
+      --color-border: #393836;
+      --color-text: #cdccca;
+      --color-text-muted: #797876;
+      --color-primary: #4f98a3;
+      --color-primary-highlight: #313b3b;
+      --color-orange: #fdab43;
+      --color-orange-highlight: #564b3e;
+      --color-divider: #262523;
+      --shadow-md: 0 4px 12px oklch(0 0 0 / 0.3);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
+    body {
+      min-height: 100dvh;
+      font-family: var(--font-body, sans-serif);
+      font-size: var(--text-base);
+      color: var(--color-text);
+      background: var(--color-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-8) var(--space-4);
+      transition: background var(--transition-interactive), color var(--transition-interactive);
+    }
+    .card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: var(--space-8);
+      width: 100%;
+      max-width: 720px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: var(--space-6);
+      gap: var(--space-4);
+    }
+    .card-header-text {}
+    .chart-title {
+      font-size: var(--text-lg);
+      font-weight: 700;
+      color: var(--color-text);
+      line-height: 1.2;
+    }
+    .chart-subtitle {
+      font-size: var(--text-xs);
+      color: var(--color-text-muted);
+      margin-top: var(--space-2);
+    }
+    .theme-toggle {
+      background: none;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      padding: var(--space-2) var(--space-3);
+      color: var(--color-text-muted);
+      cursor: pointer;
+      font-size: var(--text-sm);
+      flex-shrink: 0;
+      transition: color var(--transition-interactive), border-color var(--transition-interactive), background var(--transition-interactive);
+    }
+    .theme-toggle:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+    .chart-wrapper {
+      position: relative;
+      width: 100%;
+      height: 340px;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-4);
+      margin-top: var(--space-6);
+      padding-top: var(--space-6);
+      border-top: 1px solid var(--color-divider);
+    }
+    .kpi {
+      background: var(--color-surface-2);
+      border-radius: var(--radius-md);
+      padding: var(--space-4);
+    }
+    .kpi-label {
+      font-size: var(--text-xs);
+      color: var(--color-text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: var(--space-2);
+    }
+    .kpi-value {
+      font-size: var(--text-xl);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-text);
+    }
+    .kpi-delta {
+      font-size: var(--text-xs);
+      margin-top: var(--space-2);
+      color: var(--color-primary);
+      font-weight: 500;
+    }
+    @media (max-width: 480px) {
+      .card { padding: var(--space-4); }
+      .chart-wrapper { height: 260px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="card-header">
+      <div class="card-header-text">
+        <div class="chart-title">CP vs RL (No EDD) — Mean Objectives</div>
+        <div class="chart-subtitle">Average Cmax and Tardiness over 1,000 scheduling episodes</div>
+      </div>
+      <button class="theme-toggle" data-theme-toggle aria-label="Switch to dark mode">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="chart-wrapper">
+      <canvas id="barChart" aria-label="Grouped bar chart: CP vs RL mean Cmax and Tardiness" role="img"></canvas>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-label">Cmax gap (RL − CP)</div>
+        <div class="kpi-value">+5.3</div>
+        <div class="kpi-delta">CP wins 997 / 1000 episodes</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Tardiness gap (RL − CP)</div>
+        <div class="kpi-value">+10.0</div>
+        <div class="kpi-delta">CP wins all 1,000 episodes</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── Theme toggle ──────────────────────────────────────────────────────────
+    (function () {
+      const btn = document.querySelector('[data-theme-toggle]');
+      const root = document.documentElement;
+      let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      root.setAttribute('data-theme', theme);
+      const sunIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>';
+      const moonIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      btn.addEventListener('click', () => {
+        theme = theme === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', theme);
+        btn.innerHTML = theme === 'dark' ? sunIcon : moonIcon;
+        btn.setAttribute('aria-label', 'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode');
+        updateChartColors();
+      });
+    })();
+
+    // ── Chart ─────────────────────────────────────────────────────────────────
+    const data = {
+      labels: ['Cmax (makespan)', 'Tardiness'],
+      cp:     [24.2, 13.1],
+      rl:     [29.5, 23.2],
+    };
+
+    function getCssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function buildChartConfig() {
+      const textColor   = getCssVar('--color-text');
+      const mutedColor  = getCssVar('--color-text-muted');
+      const gridColor   = getCssVar('--color-divider');
+      const cpColor     = getCssVar('--color-primary');
+      const cpHighlight = getCssVar('--color-primary-highlight');
+      const rlColor     = getCssVar('--color-orange');
+      const rlHighlight = getCssVar('--color-orange-highlight');
+
+      return {
+        type: 'bar',
+        data: {
+          labels: data.labels,
+          datasets: [
+            {
+              label: 'CP (Constraint Programming)',
+              data: data.cp,
+              backgroundColor: cpHighlight,
+              borderColor: cpColor,
+              borderWidth: 2,
+              borderRadius: 6,
+              borderSkipped: false,
+            },
+            {
+              label: 'RL — No EDD',
+              data: data.rl,
+              backgroundColor: rlHighlight,
+              borderColor: rlColor,
+              borderWidth: 2,
+              borderRadius: 6,
+              borderSkipped: false,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 700, easing: 'easeOutQuart' },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: {
+                color: textColor,
+                font: { family: "'Satoshi', sans-serif", size: 13, weight: '500' },
+                padding: 20,
+                usePointStyle: true,
+                pointStyle: 'rectRounded',
+              },
+            },
+            tooltip: {
+              backgroundColor: getCssVar('--color-surface'),
+              titleColor: textColor,
+              bodyColor: mutedColor,
+              borderColor: getCssVar('--color-border'),
+              borderWidth: 1,
+              padding: 12,
+              titleFont: { family: "'Satoshi', sans-serif", size: 13, weight: '700' },
+              bodyFont: { family: "'Satoshi', sans-serif", size: 12 },
+              callbacks: {
+                label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}`,
+              },
+            },
+            datalabels: false,
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              border: { color: gridColor },
+              ticks: {
+                color: mutedColor,
+                font: { family: "'Satoshi', sans-serif", size: 13 },
+              },
+            },
+            y: {
+              beginAtZero: true,
+              max: 35,
+              grid: { color: gridColor, lineWidth: 1 },
+              border: { dash: [4, 4], color: 'transparent' },
+              ticks: {
+                color: mutedColor,
+                font: { family: "'Satoshi', sans-serif", size: 12 },
+                stepSize: 5,
+              },
+              title: {
+                display: true,
+                text: 'Mean Value (time units)',
+                color: mutedColor,
+                font: { family: "'Satoshi', sans-serif", size: 12 },
+              },
+            },
+          },
+        },
+      };
+    }
+
+    const ctx = document.getElementById('barChart').getContext('2d');
+    let chart = new Chart(ctx, buildChartConfig());
+
+    function updateChartColors() {
+      chart.destroy();
+      chart = new Chart(ctx, buildChartConfig());
+    }
+  </script>
+</body>
+</html>

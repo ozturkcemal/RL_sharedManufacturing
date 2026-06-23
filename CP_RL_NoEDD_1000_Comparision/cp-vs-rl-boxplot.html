@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CP vs RL — Box Plot with 95% CI</title>
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+  <style>
+    :root, [data-theme="light"] {
+      --color-bg: #f7f6f2;
+      --color-surface: #f9f8f5;
+      --color-surface-2: #fbfbf9;
+      --color-border: #d4d1ca;
+      --color-text: #28251d;
+      --color-text-muted: #7a7974;
+      --color-divider: #dcd9d5;
+      --color-primary: #01696f;
+      --color-primary-fill: rgba(1,105,111,0.15);
+      --color-primary-ci: rgba(1,105,111,0.35);
+      --color-orange: #da7101;
+      --color-orange-fill: rgba(218,113,1,0.15);
+      --color-orange-ci: rgba(218,113,1,0.35);
+      --shadow-md: 0 4px 12px rgba(40,37,29,0.08);
+      --radius-lg: 0.75rem;
+      --radius-md: 0.5rem;
+      --font-body: 'Satoshi', 'Inter', sans-serif;
+      --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
+      --text-sm: clamp(0.875rem, 0.8rem + 0.35vw, 1rem);
+      --text-base: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
+      --text-lg: clamp(1.125rem, 1rem + 0.75vw, 1.5rem);
+      --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+      --space-6: 1.5rem; --space-8: 2rem;
+      --transition: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    [data-theme="dark"] {
+      --color-bg: #171614; --color-surface: #1c1b19; --color-surface-2: #201f1d;
+      --color-border: #393836; --color-text: #cdccca; --color-text-muted: #797876;
+      --color-divider: #262523;
+      --color-primary: #4f98a3;
+      --color-primary-fill: rgba(79,152,163,0.18);
+      --color-primary-ci: rgba(79,152,163,0.40);
+      --color-orange: #fdab43;
+      --color-orange-fill: rgba(253,171,67,0.18);
+      --color-orange-ci: rgba(253,171,67,0.40);
+      --shadow-md: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-font-smoothing: antialiased; }
+    body {
+      min-height: 100dvh;
+      font-family: var(--font-body, sans-serif);
+      font-size: var(--text-base);
+      color: var(--color-text);
+      background: var(--color-bg);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: var(--space-8) var(--space-4);
+      transition: background var(--transition), color var(--transition);
+    }
+    .card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: var(--space-8);
+      width: 100%; max-width: 820px;
+      transition: background var(--transition), border-color var(--transition);
+    }
+    .card-header {
+      display: flex; justify-content: space-between;
+      align-items: flex-start; margin-bottom: var(--space-6); gap: var(--space-4);
+    }
+    .chart-title { font-size: var(--text-lg); font-weight: 700; line-height: 1.2; }
+    .chart-subtitle { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: var(--space-2); }
+    .theme-toggle {
+      background: none; border: 1px solid var(--color-border);
+      border-radius: var(--radius-md); padding: var(--space-2) var(--space-3);
+      color: var(--color-text-muted); cursor: pointer; font-size: var(--text-sm);
+      flex-shrink: 0; display: flex; align-items: center;
+      transition: color var(--transition), border-color var(--transition);
+    }
+    .theme-toggle:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+    canvas { display: block; width: 100% !important; }
+    .legend {
+      display: flex; gap: var(--space-6); justify-content: center;
+      margin-top: var(--space-6); padding-top: var(--space-6);
+      border-top: 1px solid var(--color-divider);
+      flex-wrap: wrap;
+    }
+    .legend-item { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+    .legend-swatch {
+      width: 28px; height: 12px; border-radius: 3px;
+      border: 2px solid transparent;
+    }
+    .legend-swatch.cp { background: var(--color-primary-fill); border-color: var(--color-primary); }
+    .legend-swatch.rl { background: var(--color-orange-fill); border-color: var(--color-orange); }
+    .legend-ci {
+      width: 28px; height: 6px; border-radius: 2px;
+    }
+    .legend-ci.cp { background: var(--color-primary-ci); }
+    .legend-ci.rl { background: var(--color-orange-ci); }
+    .tooltip-box {
+      position: fixed; pointer-events: none; z-index: 100;
+      background: var(--color-surface); border: 1px solid var(--color-border);
+      border-radius: var(--radius-md); padding: var(--space-3) var(--space-4);
+      font-size: var(--text-xs); box-shadow: var(--shadow-md);
+      min-width: 170px; display: none;
+      transition: background var(--transition), border-color var(--transition);
+    }
+    .tooltip-box .tt-title { font-weight: 700; margin-bottom: var(--space-2); font-size: var(--text-sm); }
+    .tooltip-box .tt-row { display: flex; justify-content: space-between; gap: var(--space-4); color: var(--color-text-muted); margin-top: 2px; }
+    .tooltip-box .tt-row span:last-child { color: var(--color-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+    @media (max-width: 480px) {
+      .card { padding: var(--space-4); }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="chart-title">CP vs RL (No EDD) — Distribution &amp; 95% CI</div>
+        <div class="chart-subtitle">Box plot with 95% confidence interval for mean · 1,000 episodes · hover for details</div>
+      </div>
+      <button class="theme-toggle" data-theme-toggle aria-label="Switch to dark mode">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+    </div>
+
+    <canvas id="boxCanvas" aria-label="Box plot: CP vs RL Cmax and Tardiness distributions with 95% CI" role="img"></canvas>
+
+    <div class="legend">
+      <div class="legend-item"><div class="legend-swatch cp"></div> CP (Constraint Programming)</div>
+      <div class="legend-item"><div class="legend-swatch rl"></div> RL — No EDD</div>
+      <div class="legend-item">
+        <svg width="28" height="12"><line x1="14" y1="6" x2="14" y2="0" stroke="#888" stroke-width="1.5"/>
+          <line x1="10" y1="0" x2="18" y2="0" stroke="#888" stroke-width="1.5"/>
+          <line x1="14" y1="6" x2="14" y2="12" stroke="#888" stroke-width="1.5"/>
+          <line x1="10" y1="12" x2="18" y2="12" stroke="#888" stroke-width="1.5"/>
+        </svg> Whiskers (1.5×IQR)
+      </div>
+      <div class="legend-item">
+        <svg width="28" height="12"><line x1="0" y1="6" x2="28" y2="6" stroke="#888" stroke-width="2" stroke-dasharray="3,2"/></svg>
+        95% CI for mean
+      </div>
+    </div>
+  </div>
+
+  <div class="tooltip-box" id="tooltip"></div>
+
+  <script>
+    // ── Data ──────────────────────────────────────────────────────────────────
+    const STATS = {"CP Cmax": {"min": 13, "q1": 21, "median": 24, "mean": 24.2, "q3": 27, "max": 36, "ci_low": 23.9, "ci_high": 24.4, "outliers": [37, 39]}, "RL Cmax": {"min": 16, "q1": 26, "median": 29, "mean": 29.5, "q3": 33, "max": 43, "ci_low": 29.2, "ci_high": 29.7, "outliers": [44, 15, 45, 44]}, "CP Tardiness": {"min": 0, "q1": 4, "median": 10, "mean": 13.1, "q3": 19, "max": 41, "ci_low": 12.4, "ci_high": 13.9, "outliers": [47, 42, 72, 58, 48, 44, 52, 42, 43, 42, 48, 43, 44, 46, 51, 43, 55, 88, 42, 42, 42, 43, 45, 58, 43, 59, 43, 42, 49, 42, 81, 49, 50, 45, 46, 46]}, "RL Tardiness": {"min": 0, "q1": 10, "median": 19, "mean": 23.2, "q3": 32, "max": 65, "ci_low": 22.1, "ci_high": 24.3, "outliers": [103, 66, 70, 71, 80, 84, 71, 67, 72, 73, 67, 69, 76, 123, 69, 77, 66, 71, 108, 94, 70, 72, 75, 70, 71, 73, 108, 67, 92, 69, 66]}};
+
+    const GROUPS = [
+      { label: 'Cmax', items: ['CP Cmax', 'RL Cmax'] },
+      { label: 'Tardiness', items: ['CP Tardiness', 'RL Tardiness'] },
+    ];
+
+    // ── Theme ─────────────────────────────────────────────────────────────────
+    (function () {
+      const btn = document.querySelector('[data-theme-toggle]');
+      const root = document.documentElement;
+      let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      root.setAttribute('data-theme', theme);
+      const sun = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>';
+      const moon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+      btn.addEventListener('click', () => {
+        theme = theme === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', theme);
+        btn.innerHTML = theme === 'dark' ? sun : moon;
+        btn.setAttribute('aria-label', 'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode');
+        setTimeout(draw, 30);
+      });
+    })();
+
+    function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+    // ── Canvas drawing ────────────────────────────────────────────────────────
+    const canvas = document.getElementById('boxCanvas');
+    const tooltip = document.getElementById('tooltip');
+
+    // Responsive height
+    function setCanvasSize() {
+      const w = canvas.parentElement.clientWidth - 64;
+      canvas.width = w * devicePixelRatio;
+      canvas.height = Math.round(w * 0.55) * devicePixelRatio;
+      canvas.style.width  = w + 'px';
+      canvas.style.height = Math.round(w * 0.55) + 'px';
+    }
+
+    const KEYS = ['CP Cmax', 'RL Cmax', 'CP Tardiness', 'RL Tardiness'];
+
+    function boxColor(key) {
+      return key.startsWith('CP')
+        ? { fill: css('--color-primary-fill'), stroke: css('--color-primary'), ci: css('--color-primary-ci'), mean: css('--color-primary') }
+        : { fill: css('--color-orange-fill'), stroke: css('--color-orange'), ci: css('--color-orange-ci'), mean: css('--color-orange') };
+    }
+
+    // Layout constants (fractions of canvas logical width)
+    const MARGIN = { top: 30, right: 20, bottom: 50, left: 52 };
+
+    let hitBoxes = [];  // for tooltip hit testing
+
+    function draw() {
+      setCanvasSize();
+      const dpr = devicePixelRatio;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(dpr, dpr);
+
+      const cw = canvas.width  / dpr;
+      const ch = canvas.height / dpr;
+      const plotW = cw - MARGIN.left - MARGIN.right;
+      const plotH = ch - MARGIN.top  - MARGIN.bottom;
+
+      // Y scale: 0 → max of all data
+      const allVals = KEYS.flatMap(k => [STATS[k].max, ...STATS[k].outliers]);
+      const yMax = Math.ceil(Math.max(...allVals) * 1.08 / 10) * 10;
+      const yMin = 0;
+      const yScale = v => MARGIN.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+
+      // Grid & axes
+      ctx.save();
+      const gridColor = css('--color-divider');
+      const textColor = css('--color-text');
+      const mutedColor = css('--color-text-muted');
+      const font = "500 13px 'Satoshi', sans-serif";
+      ctx.font = font;
+
+      // Y gridlines
+      const ticks = [];
+      const step = yMax <= 50 ? 10 : yMax <= 100 ? 20 : 25;
+      for (let v = 0; v <= yMax; v += step) ticks.push(v);
+      ticks.forEach(v => {
+        const y = yScale(v);
+        ctx.beginPath();
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.moveTo(MARGIN.left, y);
+        ctx.lineTo(MARGIN.left + plotW, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = mutedColor;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(v, MARGIN.left - 8, y);
+      });
+
+      // Y axis label
+      ctx.save();
+      ctx.translate(13, MARGIN.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = mutedColor;
+      ctx.font = "400 12px 'Satoshi', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.fillText('Value (time units)', 0, 0);
+      ctx.restore();
+
+      // Axis line
+      ctx.beginPath();
+      ctx.strokeStyle = css('--color-border');
+      ctx.lineWidth = 1;
+      ctx.moveTo(MARGIN.left, MARGIN.top);
+      ctx.lineTo(MARGIN.left, MARGIN.top + plotH);
+      ctx.lineTo(MARGIN.left + plotW, MARGIN.top + plotH);
+      ctx.stroke();
+
+      // Group separators & labels
+      const nGroups = GROUPS.length;
+      const groupW = plotW / nGroups;
+
+      hitBoxes = [];
+
+      GROUPS.forEach((group, gi) => {
+        const gx = MARGIN.left + gi * groupW;
+
+        // Group label
+        ctx.fillStyle = mutedColor;
+        ctx.font = "600 13px 'Satoshi', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.fillText(group.label, gx + groupW / 2, MARGIN.top + plotH + 32);
+
+        // Soft group separator
+        if (gi > 0) {
+          ctx.beginPath();
+          ctx.strokeStyle = gridColor;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 4]);
+          ctx.moveTo(gx, MARGIN.top);
+          ctx.lineTo(gx, MARGIN.top + plotH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        const nBoxes = group.items.length;
+        const boxSlotW = groupW / (nBoxes + 0.6);
+        const boxW = boxSlotW * 0.52;
+
+        group.items.forEach((key, bi) => {
+          const s = STATS[key];
+          const col = boxColor(key);
+          const cx = gx + (bi + 0.8) * boxSlotW + boxW * 0.1;
+
+          // Whiskers
+          ctx.beginPath();
+          ctx.strokeStyle = col.stroke;
+          ctx.lineWidth = 1.5;
+          // lower whisker
+          ctx.moveTo(cx, yScale(s.min));
+          ctx.lineTo(cx, yScale(s.q1));
+          // caps
+          ctx.moveTo(cx - boxW * 0.28, yScale(s.min));
+          ctx.lineTo(cx + boxW * 0.28, yScale(s.min));
+          // upper whisker
+          ctx.moveTo(cx, yScale(s.q3));
+          ctx.lineTo(cx, yScale(s.max));
+          ctx.moveTo(cx - boxW * 0.28, yScale(s.max));
+          ctx.lineTo(cx + boxW * 0.28, yScale(s.max));
+          ctx.stroke();
+
+          // Box (IQR)
+          const boxTop    = yScale(s.q3);
+          const boxBottom = yScale(s.q1);
+          const boxHeight = boxBottom - boxTop;
+          ctx.beginPath();
+          ctx.fillStyle = col.fill;
+          ctx.strokeStyle = col.stroke;
+          ctx.lineWidth = 2;
+          ctx.roundRect(cx - boxW / 2, boxTop, boxW, boxHeight, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          // Median line
+          ctx.beginPath();
+          ctx.strokeStyle = col.stroke;
+          ctx.lineWidth = 2.5;
+          ctx.moveTo(cx - boxW / 2, yScale(s.median));
+          ctx.lineTo(cx + boxW / 2, yScale(s.median));
+          ctx.stroke();
+
+          // 95% CI bar (mean ± CI as a thick dashed horizontal band)
+          const ciTop    = yScale(s.ci_high);
+          const ciBottom = yScale(s.ci_low);
+          const ciHeight = ciBottom - ciTop;
+          ctx.fillStyle = col.ci;
+          ctx.beginPath();
+          ctx.roundRect(cx - boxW * 0.36, ciTop, boxW * 0.72, ciHeight, 2);
+          ctx.fill();
+
+          // CI cap lines
+          ctx.beginPath();
+          ctx.strokeStyle = col.stroke;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 2]);
+          ctx.moveTo(cx - boxW * 0.36, ciTop);
+          ctx.lineTo(cx + boxW * 0.36, ciTop);
+          ctx.moveTo(cx - boxW * 0.36, ciBottom);
+          ctx.lineTo(cx + boxW * 0.36, ciBottom);
+          ctx.setLineDash([]);
+          ctx.stroke();
+
+          // Mean diamond
+          const my = yScale(s.mean);
+          const ds = 5;
+          ctx.beginPath();
+          ctx.fillStyle = col.stroke;
+          ctx.moveTo(cx,      my - ds);
+          ctx.lineTo(cx + ds, my);
+          ctx.lineTo(cx,      my + ds);
+          ctx.lineTo(cx - ds, my);
+          ctx.closePath();
+          ctx.fill();
+
+          // Outlier dots
+          s.outliers.forEach(ov => {
+            ctx.beginPath();
+            ctx.fillStyle = col.stroke;
+            ctx.globalAlpha = 0.45;
+            ctx.arc(cx + (Math.random() - 0.5) * boxW * 0.4, yScale(ov), 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          });
+
+          // X tick label
+          const label = key.startsWith('CP') ? 'CP' : 'RL';
+          ctx.fillStyle = mutedColor;
+          ctx.font = "500 12px 'Satoshi', sans-serif";
+          ctx.textAlign = 'center';
+          ctx.fillText(label, cx, MARGIN.top + plotH + 14);
+
+          // Store hit box
+          hitBoxes.push({ key, cx, boxTop, boxW, boxBottom, cx_left: cx - boxW*0.6, cx_right: cx + boxW*0.6, s });
+        });
+      });
+
+      ctx.restore();
+    }
+
+    // ── Tooltip ───────────────────────────────────────────────────────────────
+    function showTooltip(e, box) {
+      const s = box.s;
+      const isCP = box.key.startsWith('CP');
+      const accent = isCP ? css('--color-primary') : css('--color-orange');
+      tooltip.style.display = 'block';
+      tooltip.innerHTML = `
+        <div class="tt-title" style="color:${accent}">${box.key}</div>
+        <div class="tt-row"><span>Max (whisker)</span><span>${s.max}</span></div>
+        <div class="tt-row"><span>Q3 (75th pct)</span><span>${s.q3}</span></div>
+        <div class="tt-row"><span>Median</span><span>${s.median}</span></div>
+        <div class="tt-row"><span>Mean ◆</span><span>${s.mean.toFixed(1)}</span></div>
+        <div class="tt-row"><span>95% CI</span><span>[${s.ci_low.toFixed(1)}, ${s.ci_high.toFixed(1)}]</span></div>
+        <div class="tt-row"><span>Q1 (25th pct)</span><span>${s.q1}</span></div>
+        <div class="tt-row"><span>Min (whisker)</span><span>${s.min}</span></div>
+        <div class="tt-row"><span>Outliers</span><span>${s.outliers.length}</span></div>
+      `;
+      const tx = Math.min(e.clientX + 14, window.innerWidth - 200);
+      const ty = Math.min(e.clientY - 10, window.innerHeight - 260);
+      tooltip.style.left = tx + 'px';
+      tooltip.style.top  = ty + 'px';
+    }
+
+    canvas.addEventListener('mousemove', e => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = (e.clientX - rect.left);
+      const my = (e.clientY - rect.top);
+      let hit = null;
+      for (const box of hitBoxes) {
+        if (mx >= box.cx_left && mx <= box.cx_right && my >= box.boxTop - 20 && my <= box.boxBottom + 20) {
+          hit = box; break;
+        }
+      }
+      if (hit) { canvas.style.cursor = 'crosshair'; showTooltip(e, hit); }
+      else { canvas.style.cursor = ''; tooltip.style.display = 'none'; }
+    });
+    canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+
+    window.addEventListener('resize', () => { draw(); });
+    draw();
+  </script>
+</body>
+</html>
