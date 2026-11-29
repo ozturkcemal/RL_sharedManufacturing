@@ -1,0 +1,7 @@
+numpy
+pandas
+openpyxl>=3.1
+matplotlib
+docplex
+gymnasium
+stable-baselines3
